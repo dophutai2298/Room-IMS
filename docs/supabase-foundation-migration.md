@@ -32,6 +32,14 @@ Do not restore InsForge `auth` or `storage` schemas into Supabase. Review each S
 
 In Supabase Dashboard → Authentication, disable public signups. Configure a production-capable custom SMTP sender and its domain/DNS records. Set email OTP expiry to **600 seconds or less** and use an email recovery template that displays `{{ .Token }}` so the existing six-digit input can be used. Test actual delivery to both a Landlord and a Staff mailbox. Do not mark email recovery done based on an API success alone. Rate limits and email deliverability are provider settings that must be reviewed separately from the application cooldown.
 
+### Local development and recovery-email sender
+
+For a local Supabase rehearsal, put `APP_BACKEND=supabase` and `NEXT_PUBLIC_APP_URL=http://localhost:3000` in the git-ignored `.env.development.local`, then restart `next dev`. Keep the existing production deployment on InsForge until cutover is approved. `NEXT_PUBLIC_SUPABASE_URL`, its publishable key, the server secret key and the DB URL must all belong to the **same** Supabase project. The app's `/api/auth/password-reset/request` dispatches to the selected backend; the email `From` address is not set in application code.
+
+In the **same Supabase project**: open Dashboard → Authentication → SMTP Settings, enable Custom SMTP, set **Sender email** to an address on a domain verified in Resend (not `noreply@insforge.dev`), and set **Sender name** to the desired application name. Use Resend's SMTP host, port, username and API-key password as documented by Resend; never store that SMTP password in the repository. Check the recovery email template under Authentication → Email Templates. In Authentication → URL Configuration, allow the local `/sign-in` redirect when testing locally. Send one test recovery email and inspect its actual `From` header; an older InsForge email cannot be changed retroactively.
+
+If the local request returns `500` with `Error sending recovery email`, Supabase Auth could not send through its configured SMTP. Check the project's Auth logs, sender domain verification, SMTP credentials, Resend delivery logs and recipient restrictions before retrying. The app reserves a 60-second cooldown even when the send fails, so an immediate retry can return `429`. A successful API response alone is not proof of delivery or of a completed account activation.
+
 ## Import preserved IDs
 
 Start from the encrypted ticket-01 archive. On a trusted machine, extract it into a protected, disposable directory by following `docs/insforge-rescue.md`. The import reads only `auth-users.json`, `rows/app_users.json`, `rows/rooms.json` and `manifest.json`. The five unlinked test CCCD files are **not** imported or attached by this ticket.
