@@ -67,11 +67,11 @@ export function RoomDetailClient({ roomId, isSupabaseFoundation = false }: { roo
     <div className="min-w-0 space-y-6">
       <RoomHeader detail={detail} isSupabaseFoundation={isSupabaseFoundation} />
 
-      {isSupabaseFoundation && (
+      {/* {isSupabaseFoundation && (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           Tenant và Contract đã được nhập để kiểm thử trên Supabase. Chỉ số và hóa đơn chưa chuyển; các mục này sẽ mở sau ticket 04.
         </div>
-      )}
+      )} */}
 
       {detail.integrityWarning && (
         <Card className="min-w-0 border-amber-200 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/40">
@@ -125,17 +125,17 @@ function RoomHeader({ detail, isSupabaseFoundation }: { detail: RoomDetailView; 
             <Badge variant="outline">Tầng {detail.room.floor}</Badge>
           )}
         </div>
-        {/* <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
+        <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
           Chốt chỉ số điện nước kỳ này trước tiên sau đó tạo hơn đơn
-         </p> */}
+         </p>
       </div>
-      {!isSupabaseFoundation && <div className="flex flex-col gap-2 sm:flex-row lg:shrink-0">
+      <div className="flex flex-col gap-2 sm:flex-row lg:shrink-0">
         <Button asChild variant="default" className="w-full sm:w-auto">
           <Link className="!text-white" href={`/rooms/${detail.room.id}/utilities`}>
             Chốt điện nước và hóa đơn
           </Link>
         </Button>
-      </div>}
+      </div>
     </header>
   );
 }

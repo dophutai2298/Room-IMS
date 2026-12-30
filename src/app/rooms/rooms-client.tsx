@@ -161,11 +161,11 @@ export function RoomsClient({ isSupabaseFoundation = false }: { isSupabaseFounda
 
   return (
     <>
-      {isSupabaseFoundation && (
+      {/* {isSupabaseFoundation && (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
           Đang kiểm thử chuyển đổi Supabase: Phòng, Tenant và Contract đã được nhập. Chỉ số và hóa đơn sẽ chuyển ở ticket 04.
         </div>
-      )}
+      )} */}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-sm font-semibold text-primary">Quản lý phòng</p>
