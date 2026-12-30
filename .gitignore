@@ -13,6 +13,10 @@
 # testing
 /coverage
 /.scratch/performance/*.json
+/.scratch/insforge-rescue/
+/.scratch/insforge-restore*/
+/.scratch/supabase-foundation-extracted/
+/.scratch/npm-cache/
 
 # next.js
 /.next/

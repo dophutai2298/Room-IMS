@@ -20,12 +20,17 @@ import {
   type PasswordResetRequestPayload,
 } from "@/lib/auth/password-reset-form";
 import { authQueryKeys } from "@/lib/auth/query-keys";
+import {
+  getSupabaseRecoveryEmail,
+  parseSupabaseRecoveryFragment,
+} from "@/lib/supabase/password-reset-browser";
 
 type SignInMode =
   | "sign-in"
   | "request-password-reset"
   | "verify-password-reset-otp"
-  | "complete-password-reset";
+  | "complete-password-reset"
+  | "complete-password-reset-link";
 
 type PasswordResetRequestResponse = {
   requested: true;
@@ -42,13 +47,15 @@ type PasswordResetCompleteResponse = {
   reset: true;
 };
 
-export function SignInForm({ nextPath = "/" }: { nextPath?: string }) {
-  const [mode, setMode] = useState<SignInMode>("sign-in");
+export function SignInForm({ nextPath = "/", recoveryLink = false }: { nextPath?: string; recoveryLink?: boolean }) {
+  const [mode, setMode] = useState<SignInMode>(recoveryLink ? "complete-password-reset-link" : "sign-in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [resetEmail, setResetEmail] = useState("");
   const [resetCode, setResetCode] = useState("");
   const [resetToken, setResetToken] = useState("");
+  const [recoveryAccessToken, setRecoveryAccessToken] = useState("");
+  const [recoveryIdentityPending, setRecoveryIdentityPending] = useState(false);
   const [resetTokenExpiresAt, setResetTokenExpiresAt] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -136,12 +143,66 @@ export function SignInForm({ nextPath = "/" }: { nextPath?: string }) {
       setMessage(passwordResetSuccessMessage);
     },
   });
+  const completePasswordResetLinkMutation = useMutation<
+    PasswordResetCompleteResponse,
+    AppApiClientError,
+    { accessToken: string; newPassword: string }
+  >({
+    mutationFn: (payload) =>
+      fetchAppApi<PasswordResetCompleteResponse>("/api/auth/password-reset/link-complete", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    onSuccess: () => {
+      setMode("sign-in");
+      setEmail(resetEmail);
+      setPassword("");
+      setResetEmail("");
+      setRecoveryAccessToken("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setResetFieldErrors({});
+      setMessage(passwordResetSuccessMessage);
+    },
+  });
 
   useEffect(() => {
-    if (currentUserQuery.data) {
+    if (currentUserQuery.data && !recoveryLink) {
       window.location.assign(nextPath);
     }
-  }, [currentUserQuery.data, nextPath]);
+  }, [currentUserQuery.data, nextPath, recoveryLink]);
+
+  useEffect(() => {
+    const currentUrl = new URL(window.location.href);
+    if (!recoveryLink || currentUrl.searchParams.get("recovery") !== "1") return;
+
+    const recovery = parseSupabaseRecoveryFragment(window.location.hash);
+    if (!recovery) {
+      void Promise.resolve().then(() =>
+        setMessage("Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu email mới."),
+      );
+      return;
+    }
+
+    window.history.replaceState(null, "", `${currentUrl.pathname}${currentUrl.search}`);
+    void Promise.resolve().then(() => {
+      setRecoveryAccessToken(recovery.accessToken);
+      setRecoveryIdentityPending(true);
+      return getSupabaseRecoveryEmail(recovery.accessToken);
+    })
+      .then((recoveryEmail) => {
+        if (!recoveryEmail) {
+          setMessage("Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu email mới.");
+          return;
+        }
+        setResetEmail(recoveryEmail);
+        setMessage(null);
+      })
+      .catch(() => {
+        setMessage("Không thể xác minh liên kết đặt lại mật khẩu. Vui lòng yêu cầu email mới.");
+      })
+      .finally(() => setRecoveryIdentityPending(false));
+  }, [recoveryLink]);
 
   useEffect(() => {
     if (resendCooldownSeconds <= 0) {
@@ -213,6 +274,28 @@ export function SignInForm({ nextPath = "/" }: { nextPath?: string }) {
 
     setResetFieldErrors({});
     completePasswordResetMutation.mutate(submission.payload);
+  }
+
+  function handleCompletePasswordResetLink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage(null);
+
+    const submission = preparePasswordResetCompletionSubmission({
+      email: resetEmail,
+      token: recoveryAccessToken,
+      newPassword,
+      confirmPassword,
+    });
+    if (!submission.payload) {
+      setResetFieldErrors(submission.fieldErrors);
+      return;
+    }
+
+    setResetFieldErrors({});
+    completePasswordResetLinkMutation.mutate({
+      accessToken: submission.payload.token,
+      newPassword: submission.payload.newPassword,
+    });
   }
 
   function handleResendPasswordReset() {
@@ -390,6 +473,68 @@ export function SignInForm({ nextPath = "/" }: { nextPath?: string }) {
           onReturn={returnToSignIn}
           resendCooldownSeconds={resendCooldownSeconds}
         />
+      </form>
+    );
+  }
+
+  if (mode === "complete-password-reset-link") {
+    return (
+      <form onSubmit={handleCompletePasswordResetLink} className="space-y-5">
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold">Đặt lại mật khẩu</h2>
+          <p className="text-sm text-muted-foreground">
+            Liên kết đã xác minh email. Hãy nhập mật khẩu mới để hoàn tất.
+          </p>
+        </div>
+        {message && <FeedbackMessage>{message}</FeedbackMessage>}
+        {resetEmail && (
+          <p className="rounded-2xl border border-border/70 bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+            Tài khoản: {resetEmail}
+          </p>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="link-new-password">Mật khẩu mới</Label>
+          <Input
+            id="link-new-password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Tối thiểu 8 ký tự"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            required
+          />
+          <FieldError>{resetFieldErrors.newPassword}</FieldError>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="link-confirm-password">Xác nhận mật khẩu</Label>
+          <Input
+            id="link-confirm-password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(event) => setConfirmPassword(event.target.value)}
+            required
+          />
+          <FieldError>{resetFieldErrors.confirmPassword}</FieldError>
+        </div>
+        {completePasswordResetLinkMutation.isError && (
+          <FeedbackMessage>{formatPasswordResetError(completePasswordResetLinkMutation.error)}</FeedbackMessage>
+        )}
+        <Button
+          type="submit"
+          className="w-full"
+          size="lg"
+          disabled={recoveryIdentityPending || !recoveryAccessToken || completePasswordResetLinkMutation.isPending}
+        >
+          {recoveryIdentityPending
+            ? "Đang xác minh liên kết..."
+            : completePasswordResetLinkMutation.isPending
+              ? "Đang đổi mật khẩu..."
+              : "Đổi mật khẩu"}
+        </Button>
+        <Button type="button" variant="link" className="h-auto w-full p-0" onClick={returnToSignIn}>
+          Quay lại đăng nhập
+        </Button>
       </form>
     );
   }
