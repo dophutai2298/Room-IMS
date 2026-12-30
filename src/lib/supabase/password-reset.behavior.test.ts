@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   completeSupabasePasswordReset,
+  completeSupabasePasswordResetFromRecovery,
   exchangeSupabasePasswordResetCode,
   requestSupabasePasswordReset,
   type SupabasePasswordResetRepository,
@@ -37,6 +38,7 @@ function fakeRepository() {
       return { data: proof.authUserId, error: null };
     },
     async updatePassword() { updated += 1; return { data: { reset: true }, error: null }; },
+    async updatePasswordFromRecovery() { updated += 1; return { data: { reset: true }, error: null }; },
   };
   return { repository, get updated() { return updated; } };
 }
@@ -64,4 +66,23 @@ test("recovery proof is durable across service calls, single use, and expires in
   assert.ok(second.data);
   const expired = await completeSupabasePasswordReset({ repository: fake.repository, email: "owner@example.test", token: second.data.token, newPassword: "NewStrongPassword123!", now: new Date(now.getTime() + 600_001) });
   assert.equal(expired.data, null);
+});
+
+test("recovery-link completion validates its bearer token and password before updating", async () => {
+  const fake = fakeRepository();
+  const invalid = await completeSupabasePasswordResetFromRecovery({
+    repository: fake.repository,
+    accessToken: "too-short",
+    newPassword: "long-enough-password",
+  });
+  assert.equal(invalid.error?.code, "PASSWORD_RESET_INPUT_INVALID");
+  assert.equal(fake.updated, 0);
+
+  const completed = await completeSupabasePasswordResetFromRecovery({
+    repository: fake.repository,
+    accessToken: "a-valid-looking-access-token-1234567890",
+    newPassword: "long-enough-password",
+  });
+  assert.equal(completed.error, null);
+  assert.equal(fake.updated, 1);
 });

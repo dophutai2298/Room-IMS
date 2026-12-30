@@ -25,6 +25,7 @@ export type SupabasePasswordResetRepository = {
     now: Date;
   }): Promise<AppResult<string | null>>;
   updatePassword(authUserId: string, newPassword: string): Promise<AppResult<{ reset: true }>>;
+  updatePasswordFromRecovery(accessToken: string, newPassword: string): Promise<AppResult<{ reset: true }>>;
 };
 
 export async function requestSupabasePasswordReset({
@@ -119,6 +120,23 @@ export async function completeSupabasePasswordReset({
     });
   }
   return repository.updatePassword(consumed.data, newPassword);
+}
+
+export async function completeSupabasePasswordResetFromRecovery({
+  repository,
+  accessToken,
+  newPassword,
+}: {
+  repository: SupabasePasswordResetRepository;
+  accessToken: unknown;
+  newPassword: unknown;
+}) {
+  if (typeof accessToken !== "string" || accessToken.length < 32 || accessToken.length > 8192 ||
+      typeof newPassword !== "string" || newPassword.length < 8) {
+    return invalidInput();
+  }
+
+  return repository.updatePasswordFromRecovery(accessToken, newPassword);
 }
 
 function hashResetToken(token: string) {

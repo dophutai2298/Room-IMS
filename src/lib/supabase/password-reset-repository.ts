@@ -7,6 +7,7 @@ import { appError, fail, ok, type AppResult, toAppBackendError } from "@/lib/ins
 import type { SupabasePasswordResetRepository } from "./password-reset-service";
 import { createSupabaseAdminClient } from "./admin";
 import { getSupabasePublicConfig } from "./config";
+import { getSupabaseRecoveryRedirectTo, isSupabaseRecoveryFresh } from "./password-reset-link";
 
 function createEphemeralAuthClient() {
   const { url, publishableKey } = getSupabasePublicConfig();
@@ -32,7 +33,9 @@ export function createSupabasePasswordResetRepository(): SupabasePasswordResetRe
       try {
         const client = createEphemeralAuthClient();
         const result = await client.auth.resetPasswordForEmail(email, {
-          redirectTo: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/sign-in`,
+          redirectTo: getSupabaseRecoveryRedirectTo(
+            process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+          ),
         });
         if (result.error) return fail(result.error, "Could not send password reset OTP");
         return ok({ requested: true });
@@ -93,6 +96,39 @@ export function createSupabasePasswordResetRepository(): SupabasePasswordResetRe
           .eq("auth_user_id", authUserId)
           .eq("status", "active")
           .select("id").maybeSingle();
+        if (ready.error) return fail(ready.error, "Password changed but account activation failed");
+        if (!ready.data) {
+          return appError({
+            message: "Password changed but account activation needs reconciliation.",
+            code: "APP_CREDENTIAL_ACTIVATION_FAILED",
+            statusCode: 502,
+          });
+        }
+        return ok({ reset: true });
+      } catch (error) { return { data: null, error: toAppBackendError(error) }; }
+    },
+    async updatePasswordFromRecovery(accessToken, newPassword) {
+      try {
+        const client = createEphemeralAuthClient();
+        const verified = await client.auth.getUser(accessToken);
+        const identity = verified.data.user;
+        if (verified.error || !identity?.email ||
+            !isSupabaseRecoveryFresh(identity.recovery_sent_at)) return invalidReset();
+
+        const admin = createSupabaseAdminClient();
+        const appUser = await admin.from("app_users").select("id, status")
+          .eq("auth_user_id", identity.id).maybeSingle();
+        if (appUser.error) return fail(appUser.error, "Could not verify password reset account");
+        if (!appUser.data || appUser.data.status !== "active") return invalidReset();
+
+        const changed = await admin.auth.admin.updateUserById(identity.id, {
+          password: newPassword,
+          email_confirm: true,
+        });
+        if (changed.error) return fail(changed.error, "Could not reset password");
+
+        const ready = await admin.from("app_users").update({ credential_ready: true })
+          .eq("auth_user_id", identity.id).eq("status", "active").select("id").maybeSingle();
         if (ready.error) return fail(ready.error, "Password changed but account activation failed");
         if (!ready.data) {
           return appError({

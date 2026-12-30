@@ -6,9 +6,10 @@ import { getSafeNextPath } from "@/lib/auth/redirect";
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; recovery?: string }>;
 }) {
-  const nextPath = getSafeNextPath((await searchParams).next);
+  const params = await searchParams;
+  const nextPath = getSafeNextPath(params.next);
 
   return (
     <section className="flex min-h-[calc(100dvh-9rem)] items-center justify-center">
@@ -22,7 +23,7 @@ export default async function SignInPage({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <SignInForm nextPath={nextPath} />
+          <SignInForm nextPath={nextPath} recoveryLink={params.recovery === "1"} />
           <div className="mt-5 border-t border-white/50 pt-4 dark:border-white/10">
             <PwaInstallButton className="w-full" />
           </div>

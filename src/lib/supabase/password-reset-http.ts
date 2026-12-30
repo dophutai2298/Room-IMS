@@ -5,6 +5,7 @@ import { createApiTimer, logApiTiming } from "@/lib/api/timing";
 import type { AppResult } from "@/lib/insforge/errors";
 import {
   completeSupabasePasswordReset,
+  completeSupabasePasswordResetFromRecovery,
   exchangeSupabasePasswordResetCode,
   requestSupabasePasswordReset,
 } from "./password-reset-service";
@@ -50,6 +51,15 @@ export const supabasePasswordResetHandlers = {
     return run("auth.password-reset.complete", request, (body, repository) =>
       completeSupabasePasswordReset({
         repository, email: body?.email, token: body?.token, newPassword: body?.newPassword,
+      }),
+    );
+  },
+  LINK_COMPLETE(request: Request) {
+    return run("auth.password-reset.link-complete", request, (body, repository) =>
+      completeSupabasePasswordResetFromRecovery({
+        repository,
+        accessToken: body?.accessToken,
+        newPassword: body?.newPassword,
       }),
     );
   },

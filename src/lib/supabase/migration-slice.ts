@@ -1,6 +1,6 @@
 /** Fail closed for endpoints whose repository has not migrated yet. */
 export function isSupabaseFoundationApiPath(pathname: string): boolean {
-  return /^\/api\/auth\/(sign-in|sign-out|refresh|password-reset\/(request|exchange|complete))$/.test(pathname)
+  return /^\/api\/auth\/(sign-in|sign-out|refresh|password-reset\/(request|exchange|complete|link-complete))$/.test(pathname)
     || pathname === "/api/foundation/current-user"
     || pathname === "/api/rooms"
     || /^\/api\/rooms\/[^/]+(?:\/detail)?$/.test(pathname)

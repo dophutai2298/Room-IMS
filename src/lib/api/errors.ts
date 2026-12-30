@@ -67,7 +67,7 @@ export function internalApiError(
 }
 
 export function apiErrorFromAppBackendError(error: AppBackendError): ApiError {
-  const status = error.statusCode ?? 500;
+  const status = isErrorHttpStatus(error.statusCode) ? error.statusCode : 500;
 
   return {
     kind: apiErrorKindFromStatus(status),
@@ -76,6 +76,15 @@ export function apiErrorFromAppBackendError(error: AppBackendError): ApiError {
     status,
     nextActions: error.nextActions,
   };
+}
+
+function isErrorHttpStatus(status: number | undefined): status is number {
+  return (
+    typeof status === "number" &&
+    Number.isInteger(status) &&
+    status >= 400 &&
+    status <= 599
+  );
 }
 
 export function apiErrorFromUnknown(error: unknown): ApiError {
